@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>DF Estoque</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <div id="topLoader" class="top-loader is-loading" aria-hidden="true">
+      <span></span>
+    </div>
+    <section id="accessScreen" class="access-screen">
+      <form class="access-card" id="accessForm">
+        <div class="brand access-brand">
+          <span class="brand-mark">DF</span>
+          <div>
+            <strong>DF Estoque</strong>
+            <small>Acesso ao sistema</small>
+          </div>
+        </div>
+        <div class="field">
+          <label for="accessName">Nome</label>
+          <input id="accessName" type="text" autocomplete="given-name" required>
+        </div>
+        <div class="field">
+          <label for="accessPassword">Senha</label>
+          <input id="accessPassword" type="password" autocomplete="current-password" required>
+        </div>
+        <div class="field">
+          <label for="accessRole">Tipo de acesso</label>
+          <select id="accessRole" required>
+            <option value="admin">Administrador geral</option>
+            <option value="employee">Funcionário</option>
+          </select>
+        </div>
+        <button class="primary-btn" type="submit">Entrar</button>
+      </form>
+    </section>
+
+    <div class="app-shell hidden" id="appShell">
+      <aside class="sidebar">
+        <div class="brand">
+          <span class="brand-mark">DF</span>
+          <div>
+            <strong>DF Estoque</strong>
+            <small>controle de estoque</small>
+          </div>
+        </div>
+        <nav class="nav" aria-label="Navegação principal">
+          <button class="nav-btn active" data-view="painel">Painel</button>
+          <button class="nav-btn" data-view="produtos">Produtos</button>
+          <button class="nav-btn" data-view="retiradas">Retiradas</button>
+          <button class="nav-btn" data-view="entradas">Entradas</button>
+          <button class="nav-btn" data-view="estoque-consultorio">Estoque Consultório</button>
+          <button class="nav-btn" data-view="entrada-estoque-casa">Entrada Estoque Casa</button>
+          <button class="nav-btn" data-view="estoque-casa">Estoque Casa</button>
+          <button class="nav-btn" data-view="historico-retiradas">Histórico de Retiradas</button>
+          <button class="nav-btn" data-view="acessos">Acessos</button>
+        </nav>
+      </aside>
+
+      <main class="main">
+        <header class="topbar">
+          <div>
+            <h1>DF Estoque</h1>
+            <p id="todayLabel"></p>
+          </div>
+          <div class="top-actions">
+            <span class="profile-pill" id="profilePill"></span>
+            <button class="ghost-btn admin-only" id="logoutBtn" type="button">Sair</button>
+            <button class="ghost-btn employee-only" id="logoutRequestBtn" type="button">Pedir para sair</button>
+            <button class="ghost-btn admin-only" id="exportJsonBtn">Exportar backup</button>
+            <label class="ghost-btn file-btn admin-only">
+              Importar backup
+              <input id="importJsonInput" type="file" accept="application/json">
+            </label>
+          </div>
+        </header>
+        <div class="logout-requests admin-only" id="logoutRequests"></div>
+
+        <section class="view active" id="view-painel">
+          <div class="panel full-width-panel">
+            <div class="section-head compact">
+              <div>
+                <h2>Painel</h2>
+                <p>Alertas simples para trazer ou comprar produtos.</p>
+              </div>
+            </div>
+            <div id="panelAlerts" class="panel-alerts"></div>
+          </div>
+        </section>
+
+        <section class="view" id="view-produtos">
+          <div class="panel">
+            <div class="section-head compact">
+              <div>
+                <h2>Produtos fixos</h2>
+                <p>Produtos, unidade e mínimo.</p>
+              </div>
+            </div>
+            <div class="table-wrap embedded">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Produto</th>
+                    <th>Unidade</th>
+                    <th>Mínimo</th>
+                  </tr>
+                </thead>
+                <tbody id="productsTable"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section class="view" id="view-estoque-consultorio">
+          <div class="panel">
+            <div class="section-head compact">
+              <div>
+                <h2>Estoque Consultório</h2>
+                <p>Produtos disponíveis no consultório.</p>
+              </div>
+            </div>
+            <div class="table-wrap embedded">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Produto</th>
+                    <th>Unidade</th>
+                    <th>Quantidade no consultório</th>
+                  </tr>
+                </thead>
+                <tbody id="clinicStockTable"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section class="view" id="view-entrada-estoque-casa">
+          <div class="form-layout">
+            <form class="panel form-panel" id="homeEntryForm">
+              <h2>Registrar entrada no estoque casa</h2>
+              <div class="field">
+                <label for="homeEntryDate">Data</label>
+                <input id="homeEntryDate" type="text" required readonly>
+              </div>
+              <div class="field">
+                <label for="homeEntryProduct">Produto</label>
+                <select id="homeEntryProduct" required></select>
+              </div>
+              <div class="field">
+                <label for="homeEntryQty">Quantidade</label>
+                <input id="homeEntryQty" class="plain-number" type="text" inputmode="numeric" pattern="[0-9]*" required>
+              </div>
+              <button class="primary-btn" type="submit">Registrar entrada</button>
+              <div class="entry-review-list" id="homeEntryReviewList"></div>
+            </form>
+          </div>
+        </section>
+
+        <section class="view" id="view-estoque-casa">
+          <div class="panel">
+            <div class="section-head compact">
+              <div>
+                <h2>Estoque Casa</h2>
+                <p>Produtos disponíveis em casa para trazer ao consultório.</p>
+              </div>
+            </div>
+            <div class="table-wrap embedded">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Produto</th>
+                    <th>Unidade</th>
+                    <th>Quantidade em casa</th>
+                  </tr>
+                </thead>
+                <tbody id="homeStockTable"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section class="view" id="view-retiradas">
+          <div class="form-layout">
+            <form class="panel form-panel" id="withdrawForm">
+              <h2>Registrar retirada</h2>
+              <div class="field">
+                <label for="withdrawDate">Data</label>
+                <input id="withdrawDate" type="text" required readonly>
+              </div>
+              <div class="field">
+                <label for="withdrawProduct">Produto</label>
+                <select id="withdrawProduct" required></select>
+              </div>
+              <div class="field-grid">
+                <div class="field">
+                  <label for="withdrawQty">Quantidade</label>
+                  <input id="withdrawQty" class="plain-number" type="text" inputmode="numeric" pattern="[0-9]*" required>
+                </div>
+                <div class="field">
+                  <label for="withdrawPatient">Paciente</label>
+                  <input id="withdrawPatient" required autocomplete="off">
+                </div>
+              </div>
+              <button class="primary-btn" type="submit">Registrar retirada</button>
+            </form>
+          </div>
+        </section>
+
+        <section class="view" id="view-entradas">
+          <div class="form-layout">
+            <form class="panel form-panel" id="entryForm">
+              <h2>Registrar entrada</h2>
+              <div class="field">
+                <label for="entryDate">Data</label>
+                <input id="entryDate" type="text" required readonly>
+              </div>
+              <div class="field">
+                <label for="entryProduct">Produto</label>
+                <select id="entryProduct" required></select>
+              </div>
+              <div class="field">
+                <label for="entryQty">Quantidade</label>
+                <input id="entryQty" class="plain-number" type="text" inputmode="numeric" pattern="[0-9]*" required>
+              </div>
+              <button class="primary-btn" type="submit">Registrar entrada</button>
+            </form>
+          </div>
+        </section>
+
+        <section class="view" id="view-historico-retiradas">
+          <div class="panel full-width-panel">
+            <div class="section-head compact">
+              <h2>Histórico de Retiradas</h2>
+              <input id="withdrawHistorySearch" class="history-search" type="search" placeholder="Buscar no histórico">
+            </div>
+            <div class="table-wrap history-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Data</th>
+                    <th>Produto</th>
+                    <th>Quantidade retirada</th>
+                    <th>Paciente</th>
+                  </tr>
+                </thead>
+                <tbody id="withdrawTable"></tbody>
+              </table>
+            </div>
+            <div class="pagination">
+              <button class="ghost-btn" id="withdrawPrevBtn" type="button">Anterior</button>
+              <span id="withdrawPageInfo"></span>
+              <button class="ghost-btn" id="withdrawNextBtn" type="button">Próxima</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="view" id="view-acessos">
+          <div class="form-layout">
+            <form class="panel form-panel" id="promotionForm">
+              <h2>Acessos</h2>
+              <div class="field">
+                <label for="promotionName">Nome</label>
+                <input id="promotionName" type="text" autocomplete="off" required>
+              </div>
+              <button class="primary-btn" type="submit">Registrar</button>
+              <div class="entry-review-list" id="promotionReviewList"></div>
+            </form>
+            <form class="panel form-panel" id="passwordForm">
+              <h2>Senha de acesso</h2>
+              <div class="field">
+                <label for="newAccessPassword">Nova senha</label>
+                <input id="newAccessPassword" type="text" autocomplete="off" required>
+              </div>
+              <button class="primary-btn" type="submit">Salvar senha</button>
+            </form>
+          </div>
+        </section>
+
+      </main>
+    </div>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+    <script src="app.js"></script>
+  </body>
+</html>
