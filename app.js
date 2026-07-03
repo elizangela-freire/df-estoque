@@ -1,14 +1,18 @@
 const STORAGE_KEY = "estoqueClinico.v1";
 const ACCESS_KEY = "estoqueClinico.access.v1";
+const ACCOUNTS_RESET_VERSION = "2026-07-03-clear-accounts";
+const ADMIN_ACCESS_PASSWORD = "978546";
+const DEFAULT_EMPLOYEE_NAME = "Equipe";
+const OWNER_ADMIN_NAME = "Daniel Freire Tavares";
 
 const ROLE_LABELS = {
   admin: "Administrador geral",
-  employee: "Funcionário",
+  employee: "Equipe",
 };
 
 const ROLE_VIEWS = {
-  admin: ["painel", "produtos", "retiradas", "entradas", "estoque-consultorio", "entrada-estoque-casa", "estoque-casa", "historico-retiradas", "acessos"],
-  employee: ["painel", "produtos", "retiradas", "estoque-consultorio", "historico-retiradas"],
+  admin: ["painel", "produtos", "retiradas", "entradas", "estoque-consultorio", "entrada-estoque-casa", "estoque-casa", "historico-retiradas", "minha-senha", "acessos"],
+  employee: ["painel", "produtos", "retiradas", "estoque-consultorio", "historico-retiradas", "minha-senha"],
 };
 
 const FIXED_PRODUCTS = [
@@ -32,6 +36,7 @@ const seedData = {
   logoutRequests: [],
   accessUsers: [],
   promotionReviews: [],
+  accountsResetVersion: ACCOUNTS_RESET_VERSION,
   accessPassword: "8524",
 };
 
@@ -52,6 +57,7 @@ function loadAccessProfile() {
   try {
     const profile = JSON.parse(saved);
     if (!profile?.name || !ROLE_LABELS[profile.role]) return null;
+    if (profile.name === "Funcionário") profile.name = DEFAULT_EMPLOYEE_NAME;
     return profile;
   } catch {
     localStorage.removeItem(ACCESS_KEY);
@@ -63,7 +69,11 @@ function loadState() {
   const saved = localStorage.getItem(STORAGE_KEY);
   if (saved) {
     try {
-      const sanitized = sanitizeState(JSON.parse(saved));
+      const parsed = JSON.parse(saved);
+      if (parsed?.accountsResetVersion !== ACCOUNTS_RESET_VERSION) {
+        localStorage.removeItem(ACCESS_KEY);
+      }
+      const sanitized = sanitizeState(parsed);
       saveState(sanitized);
       return sanitized;
     } catch {
@@ -103,7 +113,12 @@ async function loadSharedState() {
   try {
     const response = await fetch("/api/state");
     if (!response.ok) throw new Error("Estado indisponível");
-    state = sanitizeState(await response.json());
+    const sharedState = await response.json();
+    if (sharedState?.accountsResetVersion !== ACCOUNTS_RESET_VERSION) {
+      localStorage.removeItem(ACCESS_KEY);
+      accessProfile = null;
+    }
+    state = sanitizeState(sharedState);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     serverSyncReady = true;
     saveState();
@@ -119,10 +134,17 @@ function sanitizeState(data) {
   const allowedIds = new Set(FIXED_PRODUCTS.map((product) => product.id));
   const savedProducts = Array.isArray(data?.products) ? data.products : [];
   const cleanupExtraAdminsDeleted = Boolean(data?.cleanupExtraAdminsDeleted);
+  const shouldResetAccounts = data?.accountsResetVersion !== ACCOUNTS_RESET_VERSION;
   const accessUsers = Array.isArray(data?.accessUsers)
     ? data.accessUsers
       .filter((user) => user?.name && ROLE_LABELS[user.role])
+      .filter((user) => isFullName(user.name))
       .filter((user) => cleanupExtraAdminsDeleted || user.role !== "admin" || normalizeName(user.name) === "daniel")
+      .map((user) => ({
+        ...user,
+        name: user.name === "Funcionário" ? DEFAULT_EMPLOYEE_NAME : user.name,
+        password: user.password ? String(user.password) : "",
+      }))
     : [];
   return {
     products: FIXED_PRODUCTS.map((product) => {
@@ -135,10 +157,13 @@ function sanitizeState(data) {
     homeEntryReviews: Array.isArray(data?.homeEntryReviews)
       ? data.homeEntryReviews.filter((entry) => allowedIds.has(entry.productId))
       : [],
-    logoutRequests: Array.isArray(data?.logoutRequests) ? data.logoutRequests : [],
-    accessUsers,
-    promotionReviews: Array.isArray(data?.promotionReviews) ? data.promotionReviews.filter((item) => item?.name) : [],
+    logoutRequests: shouldResetAccounts || !Array.isArray(data?.logoutRequests) ? [] : data.logoutRequests,
+    accessUsers: shouldResetAccounts ? [] : accessUsers,
+    promotionReviews: shouldResetAccounts || !Array.isArray(data?.promotionReviews)
+      ? []
+      : data.promotionReviews.filter((item) => item?.name && isFullName(item.name)),
     cleanupExtraAdminsDeleted: true,
+    accountsResetVersion: ACCOUNTS_RESET_VERSION,
     accessPassword: String(!data?.accessPassword || data.accessPassword === "85-24" ? "8524" : data.accessPassword),
   };
 }
@@ -164,24 +189,44 @@ function accessUserByName(name) {
   return state.accessUsers.find((user) => normalizeName(user.name) === normalized);
 }
 
-function registerAccessUser(name, requestedRole) {
+function isFullName(name) {
+  return String(name || "").trim().split(/\s+/).length >= 2;
+}
+
+function isOwnerAdmin() {
+  return accessProfile?.role === "admin" && normalizeName(accessProfile.name) === normalizeName(OWNER_ADMIN_NAME);
+}
+
+function accessUserByPassword(password) {
+  return state.accessUsers.find((user) => user.password && user.password === password);
+}
+
+function currentAccessUser() {
+  if (!accessProfile) return null;
+  return accessUserByName(accessProfile.name);
+}
+
+function userCurrentPassword(user) {
+  if (user?.password) return user.password;
+  return user?.role === "admin" ? ADMIN_ACCESS_PASSWORD : state.accessPassword;
+}
+
+function registerAccessUser(name, role = "employee") {
   const cleanName = String(name || "").trim();
   let user = accessUserByName(cleanName);
-  const hasAdmin = state.accessUsers.some((item) => item.role === "admin");
   if (!user) {
     user = {
       id: crypto.randomUUID(),
       name: cleanName,
-      role: !hasAdmin && requestedRole === "admin" ? "admin" : "employee",
+      role,
+      password: "",
       createdAt: new Date().toLocaleString("pt-BR"),
     };
     state.accessUsers.push(user);
     saveState();
     return user;
   }
-  if (user.role !== "admin" && requestedRole === "admin") {
-    showToast("Administrador geral precisa autorizar esse acesso.");
-  }
+  if (user.role !== role) user.role = role;
   return user;
 }
 
@@ -294,22 +339,61 @@ function render() {
   renderMovementTables();
 }
 
+function signInUser(user) {
+  accessProfile = {
+    name: user.name,
+    role: user.role,
+  };
+  localStorage.setItem(ACCESS_KEY, JSON.stringify(accessProfile));
+  applyAccessProfile();
+}
+
+function findAccessUser(name, password = "") {
+  if (!name || !isFullName(name)) return null;
+  const savedUser = accessUserByName(name);
+  if (!password && savedUser) return savedUser;
+  if (password === ADMIN_ACCESS_PASSWORD) return registerAccessUser(name, "admin");
+  if (savedUser?.password === password) return savedUser;
+  if (password === state.accessPassword) return registerAccessUser(name, "employee");
+  return null;
+}
+
+function tryAutoAccess() {
+  const name = $("#accessName").value.trim();
+  if (!isFullName(name)) return;
+  const user = accessUserByName(name);
+  if (!user) return;
+  signInUser(user);
+}
+
 function setupAccess() {
+  $("#accessName").addEventListener("input", () => {
+    clearTimeout(tryAutoAccess.timer);
+    tryAutoAccess.timer = setTimeout(tryAutoAccess, 450);
+  });
+  $("#accessName").addEventListener("change", tryAutoAccess);
+
   $("#accessForm").addEventListener("submit", (event) => {
     event.preventDefault();
-    const password = $("#accessPassword").value;
-    if (password !== state.accessPassword) {
+    const name = $("#accessName").value.trim();
+    const password = $("#accessPassword").value.trim();
+
+    if (!name) {
+      showToast("Digite o nome.");
+      return;
+    }
+    if (!isFullName(name)) {
+      showToast("Digite nome e sobrenome.");
+      return;
+    }
+
+    const user = findAccessUser(name, password);
+    if (!user) {
       showToast("Senha incorreta.");
       return;
     }
-    const requestedRole = $("#accessRole").value;
-    const user = registerAccessUser($("#accessName").value, requestedRole);
-    accessProfile = {
-      name: user.name,
-      role: user.role,
-    };
-    localStorage.setItem(ACCESS_KEY, JSON.stringify(accessProfile));
-    applyAccessProfile();
+
+    signInUser(user);
   });
 
   $("#logoutBtn").addEventListener("click", () => {
@@ -459,14 +543,17 @@ function renderAccessUsers() {
     .map((item) => {
       const user = accessUserByName(item.name);
       const alreadyAdmin = user?.role === "admin";
-      const action = alreadyAdmin
-        ? `<span class="muted-action">Já é administrador</span>`
-        : `<button class="primary-btn compact-btn" type="button" data-promote-review="${escapeHtml(item.id)}">Promover para administrador geral</button>`;
+      let action = `<button class="primary-btn compact-btn" type="button" data-promote-review="${escapeHtml(item.id)}">Promover para administrador geral</button>`;
+      if (alreadyAdmin) {
+        action = isOwnerAdmin() && normalizeName(user.name) !== normalizeName(OWNER_ADMIN_NAME)
+          ? `<button class="danger-btn compact-btn" type="button" data-admin-remove="${escapeHtml(user.id)}">Remover administrador</button>`
+          : `<span class="muted-action">Já é administrador</span>`;
+      }
       return `
         <div class="entry-review" data-id="${escapeHtml(item.id)}">
           <div>
             <strong>${escapeHtml(item.name)}</strong>
-            <span>${alreadyAdmin ? "Administrador geral" : "Funcionário"}</span>
+            <span>${alreadyAdmin ? "Administrador geral" : "Equipe"}</span>
           </div>
           <div class="entry-review-actions">
             <button class="ghost-btn" type="button" data-promotion-keep="${escapeHtml(item.id)}">Deixar</button>
@@ -657,7 +744,7 @@ function switchView(view) {
     view = ROLE_VIEWS[accessProfile.role][0];
   }
   playTopLoader();
-  document.body.classList.remove("painel-view", "products-view", "estoque-consultorio-view", "entrada-estoque-casa-view", "estoque-casa-view", "retiradas-view", "historico-retiradas-view", "entradas-view");
+  document.body.classList.remove("painel-view", "products-view", "estoque-consultorio-view", "entrada-estoque-casa-view", "estoque-casa-view", "retiradas-view", "historico-retiradas-view", "entradas-view", "minha-senha-view", "acessos-view");
   document.body.classList.add(`${view}-view`);
   $all(".nav-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.view === view));
   $all(".view").forEach((section) => section.classList.toggle("active", section.id === `view-${view}`));
@@ -805,6 +892,10 @@ function wireEvents() {
     if (!accessProfile || accessProfile.role !== "admin") return;
     const name = $("#promotionName").value.trim();
     if (!name) return;
+    if (!isFullName(name)) {
+      showToast("Digite nome e sobrenome.");
+      return;
+    }
     state.promotionReviews.unshift({ id: crypto.randomUUID(), name });
     saveState();
     renderAccessUsers();
@@ -814,7 +905,25 @@ function wireEvents() {
   $("#promotionReviewList").addEventListener("click", (event) => {
     const promoteId = event.target.dataset.promoteReview;
     const keepId = event.target.dataset.promotionKeep;
-    if ((!promoteId && !keepId) || !accessProfile || accessProfile.role !== "admin") return;
+    const removeAdminId = event.target.dataset.adminRemove;
+    if ((!promoteId && !keepId && !removeAdminId) || !accessProfile || accessProfile.role !== "admin") return;
+    if (removeAdminId) {
+      if (!isOwnerAdmin()) {
+        showToast("Só Daniel Freire Tavares pode remover administradores.");
+        return;
+      }
+      const user = state.accessUsers.find((item) => item.id === removeAdminId);
+      if (!user || user.role !== "admin") return;
+      if (normalizeName(user.name) === normalizeName(OWNER_ADMIN_NAME)) {
+        showToast("Daniel Freire Tavares não pode ser removido.");
+        return;
+      }
+      user.role = "employee";
+      saveState();
+      renderAccessUsers();
+      showToast(`${user.name} voltou para Equipe.`);
+      return;
+    }
     const id = promoteId || keepId;
     const review = state.promotionReviews.find((item) => item.id === id);
     if (!review) return;
@@ -842,18 +951,41 @@ function wireEvents() {
     showToast(`${user.name} agora é administrador geral.`);
   });
 
-  $("#passwordForm").addEventListener("submit", (event) => {
+  $("#userPasswordForm").addEventListener("submit", (event) => {
     event.preventDefault();
-    if (!accessProfile || accessProfile.role !== "admin") return;
-    const newPassword = $("#newAccessPassword").value.trim();
-    if (!newPassword) {
-      showToast("Digite uma senha.");
+    const user = currentAccessUser();
+    if (!user) return;
+
+    const currentPassword = $("#currentUserPassword").value.trim();
+    const newPassword = $("#newUserPassword").value.trim();
+    const confirmPassword = $("#confirmUserPassword").value.trim();
+
+    if (currentPassword !== userCurrentPassword(user)) {
+      showToast("Senha atual incorreta.");
       return;
     }
-    state.accessPassword = newPassword;
+    if (!newPassword) {
+      showToast("Digite a nova senha.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      showToast("A confirmação da senha não confere.");
+      return;
+    }
+    if (newPassword === ADMIN_ACCESS_PASSWORD || newPassword === state.accessPassword) {
+      showToast("Escolha uma senha diferente da senha geral.");
+      return;
+    }
+    const owner = accessUserByPassword(newPassword);
+    if (owner && owner.id !== user.id) {
+      showToast("Essa senha já está em uso.");
+      return;
+    }
+
+    user.password = newPassword;
     saveState();
     event.target.reset();
-    showToast("Senha de acesso atualizada.");
+    showToast("Senha atualizada.");
   });
 
   $("#exportJsonBtn").addEventListener("click", () => {

@@ -20,19 +20,12 @@
           </div>
         </div>
         <div class="field">
-          <label for="accessName">Nome</label>
-          <input id="accessName" type="text" autocomplete="given-name" required>
+          <label for="accessName">Nome e sobrenome</label>
+          <input id="accessName" type="text" autocomplete="name" required>
         </div>
         <div class="field">
           <label for="accessPassword">Senha</label>
-          <input id="accessPassword" type="password" autocomplete="current-password" required>
-        </div>
-        <div class="field">
-          <label for="accessRole">Tipo de acesso</label>
-          <select id="accessRole" required>
-            <option value="admin">Administrador geral</option>
-            <option value="employee">Funcionário</option>
-          </select>
+          <input id="accessPassword" type="password" autocomplete="current-password">
         </div>
         <button class="primary-btn" type="submit">Entrar</button>
       </form>
@@ -56,6 +49,7 @@
           <button class="nav-btn" data-view="entrada-estoque-casa">Entrada Estoque Casa</button>
           <button class="nav-btn" data-view="estoque-casa">Estoque Casa</button>
           <button class="nav-btn" data-view="historico-retiradas">Histórico de Retiradas</button>
+          <button class="nav-btn" data-view="minha-senha">Trocar senha</button>
           <button class="nav-btn" data-view="acessos">Acessos</button>
         </nav>
       </aside>
@@ -69,9 +63,9 @@
           <div class="top-actions">
             <span class="profile-pill" id="profilePill"></span>
             <button class="ghost-btn admin-only" id="logoutBtn" type="button">Sair</button>
-            <button class="ghost-btn employee-only" id="logoutRequestBtn" type="button">Pedir para sair</button>
-            <button class="ghost-btn admin-only" id="exportJsonBtn">Exportar backup</button>
-            <label class="ghost-btn file-btn admin-only">
+            <button class="ghost-btn employee-only" id="logoutRequestBtn" type="button">Sair</button>
+            <button class="ghost-btn" id="exportJsonBtn">Exportar backup</button>
+            <label class="ghost-btn file-btn">
               Importar backup
               <input id="importJsonInput" type="file" accept="application/json">
             </label>
@@ -257,24 +251,37 @@
           </div>
         </section>
 
+        <section class="view" id="view-minha-senha">
+          <div class="form-layout">
+            <form class="panel form-panel" id="userPasswordForm">
+              <h2>Trocar senha</h2>
+              <div class="field">
+                <label for="currentUserPassword">Senha atual</label>
+                <input id="currentUserPassword" type="password" autocomplete="current-password" required>
+              </div>
+              <div class="field">
+                <label for="newUserPassword">Nova senha</label>
+                <input id="newUserPassword" type="password" autocomplete="new-password" required>
+              </div>
+              <div class="field">
+                <label for="confirmUserPassword">Confirmar nova senha</label>
+                <input id="confirmUserPassword" type="password" autocomplete="new-password" required>
+              </div>
+              <button class="primary-btn" type="submit">Salvar senha</button>
+            </form>
+          </div>
+        </section>
+
         <section class="view" id="view-acessos">
           <div class="form-layout">
             <form class="panel form-panel" id="promotionForm">
               <h2>Acessos</h2>
               <div class="field">
-                <label for="promotionName">Nome</label>
+                <label for="promotionName">Nome e sobrenome</label>
                 <input id="promotionName" type="text" autocomplete="off" required>
               </div>
               <button class="primary-btn" type="submit">Registrar</button>
               <div class="entry-review-list" id="promotionReviewList"></div>
-            </form>
-            <form class="panel form-panel" id="passwordForm">
-              <h2>Senha de acesso</h2>
-              <div class="field">
-                <label for="newAccessPassword">Nova senha</label>
-                <input id="newAccessPassword" type="text" autocomplete="off" required>
-              </div>
-              <button class="primary-btn" type="submit">Salvar senha</button>
             </form>
           </div>
         </section>
